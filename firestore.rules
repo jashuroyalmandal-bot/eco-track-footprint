@@ -1,0 +1,274 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidRegion(r) {
+      return r is string && r.size() <= 20 && r in ['US', 'EU', 'UK', 'IN', 'GLOBAL'];
+    }
+
+    // 1. UserProfile validation
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'locationRegion', 'householdSize', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'locationRegion', 'sustainabilityGoal', 'householdSize', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && isValidRegion(data.locationRegion)
+        && (!('sustainabilityGoal' in data) || (data.sustainabilityGoal is string && data.sustainabilityGoal.size() <= 280))
+        && data.householdSize is int && data.householdSize >= 1 && data.householdSize <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 2. TransportationLog validation
+    function isValidTransportationLog(data) {
+      return data.keys().hasAll(['userId', 'transportType', 'fuelType', 'distanceKm', 'date', 'emissionFactor', 'co2eKg', 'calculationSource', 'assumptions', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'transportType', 'fuelType', 'distanceKm', 'date', 'emissionFactor', 'co2eKg', 'calculationSource', 'assumptions', 'notes', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.transportType is string && data.transportType.size() <= 40 && data.transportType in ['Car', 'Bike', 'Bus', 'Train', 'Electric Vehicle', 'Walking']
+        && data.fuelType is string && data.fuelType.size() <= 30 && data.fuelType in ['Petrol', 'Diesel', 'Hybrid', 'Electric', 'None']
+        && data.distanceKm is number && data.distanceKm > 0 && data.distanceKm <= 50000
+        && isValidDateStr(data.date)
+        && data.emissionFactor is number && data.emissionFactor >= 0 && data.emissionFactor <= 50
+        && data.co2eKg is number && data.co2eKg >= 0 && data.co2eKg <= 100000
+        && data.calculationSource is string && data.calculationSource.size() >= 1 && data.calculationSource.size() <= 120
+        && data.assumptions is string && data.assumptions.size() >= 1 && data.assumptions.size() <= 300
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.createdAt is timestamp;
+    }
+
+    // 3. FoodLog validation
+    function isValidFoodLog(data) {
+      return data.keys().hasAll(['userId', 'category', 'foodItem', 'quantityKg', 'servings', 'date', 'emissionFactor', 'co2eKg', 'calculationSource', 'assumptions', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'category', 'foodItem', 'quantityKg', 'servings', 'date', 'emissionFactor', 'co2eKg', 'calculationSource', 'assumptions', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.category is string && data.category.size() <= 30 && data.category in ['Vegetarian', 'Vegan', 'Dairy', 'Meat', 'Seafood']
+        && data.foodItem is string && data.foodItem.size() >= 1 && data.foodItem.size() <= 80
+        && data.quantityKg is number && data.quantityKg > 0 && data.quantityKg <= 500
+        && data.servings is number && data.servings > 0 && data.servings <= 100
+        && isValidDateStr(data.date)
+        && data.emissionFactor is number && data.emissionFactor >= 0 && data.emissionFactor <= 200
+        && data.co2eKg is number && data.co2eKg >= 0 && data.co2eKg <= 100000
+        && data.calculationSource is string && data.calculationSource.size() >= 1 && data.calculationSource.size() <= 120
+        && data.assumptions is string && data.assumptions.size() >= 1 && data.assumptions.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // 4. EnergyLog validation
+    function isValidEnergyLog(data) {
+      return data.keys().hasAll(['userId', 'energyType', 'quantity', 'unit', 'region', 'date', 'emissionFactor', 'co2eKg', 'calculationSource', 'assumptions', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'energyType', 'quantity', 'unit', 'region', 'date', 'emissionFactor', 'co2eKg', 'calculationSource', 'assumptions', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.energyType is string && data.energyType.size() <= 30 && data.energyType in ['Electricity', 'LPG', 'Natural Gas']
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 100000
+        && data.unit is string && data.unit.size() <= 12 && data.unit in ['kWh', 'kg', 'm3']
+        && isValidRegion(data.region)
+        && isValidDateStr(data.date)
+        && data.emissionFactor is number && data.emissionFactor >= 0 && data.emissionFactor <= 50
+        && data.co2eKg is number && data.co2eKg >= 0 && data.co2eKg <= 100000
+        && data.calculationSource is string && data.calculationSource.size() >= 1 && data.calculationSource.size() <= 120
+        && data.assumptions is string && data.assumptions.size() >= 1 && data.assumptions.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // 5. EmissionRecord validation
+    function isValidEmissionRecord(data) {
+      return data.keys().hasAll(['userId', 'category', 'title', 'date', 'co2eKg', 'emissionFactor', 'calculationSource', 'sourceLogId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'category', 'title', 'date', 'co2eKg', 'emissionFactor', 'calculationSource', 'sourceLogId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.category is string && data.category.size() <= 24 && data.category in ['Transportation', 'Food', 'Energy']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidDateStr(data.date)
+        && data.co2eKg is number && data.co2eKg >= 0 && data.co2eKg <= 100000
+        && data.emissionFactor is number && data.emissionFactor >= 0 && data.emissionFactor <= 200
+        && data.calculationSource is string && data.calculationSource.size() >= 1 && data.calculationSource.size() <= 120
+        && isValidId(data.sourceLogId)
+        && data.createdAt is timestamp;
+    }
+
+    // 6. Recommendation validation
+    function isValidRecommendation(data) {
+      return data.keys().hasAll(['userId', 'title', 'category', 'priority', 'estimatedSavingsKg', 'rationale', 'actionSteps', 'saved', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'category', 'priority', 'estimatedSavingsKg', 'rationale', 'actionSteps', 'saved', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category is string && data.category.size() <= 30 && data.category in ['Transportation', 'Food', 'Energy', 'Lifestyle']
+        && data.priority is string && data.priority.size() <= 16 && data.priority in ['High', 'Medium', 'Low']
+        && data.estimatedSavingsKg is number && data.estimatedSavingsKg >= 0 && data.estimatedSavingsKg <= 10000
+        && data.rationale is string && data.rationale.size() >= 1 && data.rationale.size() <= 600
+        && data.actionSteps is list && data.actionSteps.size() >= 1 && data.actionSteps.size() <= 5
+        && data.actionSteps[0] is string && data.actionSteps[0].size() <= 200
+        && data.saved is bool
+        && data.createdAt is timestamp;
+    }
+
+    // 7. CarbonBudget validation
+    function isValidCarbonBudget(data) {
+      return data.keys().hasAll(['userId', 'dailyBudgetKg', 'monthlyBudgetKg', 'reductionTargetPct', 'warningThresholdPct', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'dailyBudgetKg', 'monthlyBudgetKg', 'reductionTargetPct', 'warningThresholdPct', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.dailyBudgetKg is number && data.dailyBudgetKg >= 1 && data.dailyBudgetKg <= 5000
+        && data.monthlyBudgetKg is number && data.monthlyBudgetKg >= 10 && data.monthlyBudgetKg <= 150000
+        && data.reductionTargetPct is number && data.reductionTargetPct >= 0 && data.reductionTargetPct <= 100
+        && data.warningThresholdPct is number && data.warningThresholdPct >= 50 && data.warningThresholdPct <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    // 8. Achievement validation
+    function isValidAchievement(data) {
+      return data.keys().hasAll(['userId', 'badgeKey', 'title', 'description', 'verifiedMetric', 'unlockedAt'])
+        && data.keys().hasOnly(['userId', 'badgeKey', 'title', 'description', 'verifiedMetric', 'unlockedAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.badgeKey is string && data.badgeKey.size() <= 40 && data.badgeKey in ['green_beginner', 'eco_warrior', 'carbon_saver', 'sustainable_champion', 'zero_carbon_day']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && data.verifiedMetric is string && data.verifiedMetric.size() >= 1 && data.verifiedMetric.size() <= 140
+        && data.unlockedAt is timestamp;
+    }
+
+    // Collection rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'locationRegion', 'sustainabilityGoal', 'householdSize', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /transportation/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(recordId)
+        && isSignedIn()
+        && isValidTransportationLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /food_logs/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(recordId)
+        && isSignedIn()
+        && isValidFoodLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /energy_logs/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(recordId)
+        && isSignedIn()
+        && isValidEnergyLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /emission_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(recordId)
+        && isSignedIn()
+        && isValidEmissionRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /recommendations/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(recordId)
+        && isSignedIn()
+        && isValidRecommendation(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(recordId)
+        && isSignedIn()
+        && isValidRecommendation(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['saved']);
+      allow delete: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /carbon_budgets/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidCarbonBudget(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidCarbonBudget(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dailyBudgetKg', 'monthlyBudgetKg', 'reductionTargetPct', 'warningThresholdPct', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /achievements/{achievementId} {
+      allow get: if isValidId(achievementId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(achievementId)
+        && isSignedIn()
+        && isValidAchievement(incoming())
+        && incoming().unlockedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,106 @@
+/**
+ * EcoTrack Firestore Security Rules Adversarial Test Suite ("Dirty Dozen")
+ * Designed for verification against Firebase Rules Emulator (@firebase/rules-unit-testing).
+ */
+export const dirtyDozenCases = [
+  {
+    name: '1. Shadow Field Injection on Profile',
+    collection: 'users',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: {
+      userId: 'user_alice',
+      displayName: 'Alice Green',
+      email: 'alice@example.com',
+      locationRegion: 'US',
+      householdSize: 2,
+      isAdmin: true,
+    },
+  },
+  {
+    name: '2. Cross-User Spoof on Transportation Create',
+    collection: 'transportation',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: {
+      userId: 'user_bob',
+      transportType: 'Car',
+      fuelType: 'Petrol',
+      distanceKm: 15,
+      date: '2026-12-17',
+      emissionFactor: 0.192,
+      co2eKg: 2.88,
+      calculationSource: 'DEFRA',
+      assumptions: 'Average petrol car',
+    },
+  },
+  {
+    name: '3. Unverified Email Bypass',
+    collection: 'food_logs',
+    operation: 'create',
+    auth: { uid: 'user_alice', email_verified: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. ID Poisoning',
+    collection: 'energy_logs',
+    docId: 'invalid/../../id',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Negative Emission Forgery',
+    collection: 'transportation',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { co2eKg: -500 },
+  },
+  {
+    name: '6. Client Timestamp Forgery',
+    collection: 'food_logs',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { createdAt: '2020-01-01T00:00:00Z' },
+  },
+  {
+    name: '7. Unbounded String DoS',
+    collection: 'recommendations',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { rationale: 'x'.repeat(2000) },
+  },
+  {
+    name: '8. Invalid Enum Injection',
+    collection: 'food_logs',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { category: 'Synthetic' },
+  },
+  {
+    name: '9. Unbounded Array Injection',
+    collection: 'recommendations',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { actionSteps: Array.from({ length: 12 }, (_, i) => `Step ${i}`) },
+  },
+  {
+    name: '10. Blanket List Scraping without User Filter',
+    collection: 'transportation',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Ownership Hijack on Budget Update',
+    collection: 'carbon_budgets',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+    payload: { userId: 'user_bob' },
+  },
+  {
+    name: '12. PII Cross-User Read',
+    collection: 'users',
+    docId: 'user_bob',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+  },
+];
